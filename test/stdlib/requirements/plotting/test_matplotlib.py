@@ -3,6 +3,8 @@
 
 """Tests for matplotlib-specific requirements."""
 
+import os
+
 import pytest
 
 from mellea.core import Context, ModelOutputThunk, Requirement
@@ -585,3 +587,22 @@ class TestPythonPlottingRequirementsFactory:
         assert len(reqs) == 7
         execution_req = reqs[2]
         assert isinstance(execution_req, PythonExecutionReq)
+
+
+def test_plot_file_saved_hint_is_valid_python_for_backslash_paths():
+    """Code that follows the savefig hint for a Windows path parses and passes."""
+    output_path = r"C:\Users\me\AppData\Local\Temp\plot.png"
+    req = PlotFileSaved(output_path=output_path)
+    hint = req.description.split("using ")[1].rstrip(".")  # type: ignore[union-attr]
+    code = f"import matplotlib.pyplot as plt\nplt.plot([1, 2])\nplt.{hint}\n"
+    result = req.validation_fn(from_model(f"```python\n{code}```\n"))  # type: ignore[misc]
+    assert result.as_bool() is True
+
+
+@pytest.mark.skipif(os.name != "nt", reason="separator normalization is Windows-only")
+def test_plot_file_saved_accepts_forward_slashes_on_windows():
+    """A forward-slash spelling of a Windows output path names the same file."""
+    req = PlotFileSaved(output_path=r"C:\tmp\plot.png")
+    code = "import matplotlib.pyplot as plt\nplt.savefig('C:/tmp/plot.png')\n"
+    result = req.validation_fn(from_model(f"```python\n{code}```\n"))  # type: ignore[misc]
+    assert result.as_bool() is True

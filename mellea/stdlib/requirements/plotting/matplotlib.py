@@ -8,6 +8,7 @@ proper headless backend configuration, file I/O, and dependency availability.
 """
 
 import ast
+import os
 
 from mellea.core import Context, Requirement, ValidationResult
 from mellea.stdlib.requirements.python_reqs import _has_python_code_listing
@@ -146,6 +147,13 @@ def _is_savefig_call(node: ast.Call) -> bool:
     return False
 
 
+def _same_path(a: str, b: str) -> bool:
+    """Return whether two path strings name the same file, ignoring separator style and case where the OS does."""
+    return os.path.normcase(os.path.normpath(a)) == os.path.normcase(
+        os.path.normpath(b)
+    )
+
+
 def _output_path_in_savefig_args(node: ast.Call, output_path: str) -> bool:
     """Check if output_path appears in savefig() arguments.
 
@@ -159,7 +167,7 @@ def _output_path_in_savefig_args(node: ast.Call, output_path: str) -> bool:
     # Check positional arguments
     for arg in node.args:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
-            if arg.value == output_path:
+            if _same_path(arg.value, output_path):
                 return True
 
     # Check keyword arguments (e.g., fname="path", filename="path")
@@ -167,9 +175,8 @@ def _output_path_in_savefig_args(node: ast.Call, output_path: str) -> bool:
         if keyword.arg in ("fname", "filename") and isinstance(
             keyword.value, ast.Constant
         ):
-            if (
-                isinstance(keyword.value.value, str)
-                and keyword.value.value == output_path
+            if isinstance(keyword.value.value, str) and _same_path(
+                keyword.value.value, output_path
             ):
                 return True
     return False
@@ -269,7 +276,7 @@ class PlotFileSaved(Requirement):
         """Initialize PlotFileSaved requirement."""
         self.output_path = output_path
         super().__init__(
-            description=f"Plot is explicitly saved to file using savefig('{output_path}').",
+            description=f"Plot is explicitly saved to file using savefig({output_path!r}).",
             validation_fn=self._validate_plot_saved,
             check_only=True,
         )
@@ -296,8 +303,8 @@ class PlotFileSaved(Requirement):
 
         return ValidationResult(
             result=False,
-            reason=f"No savefig() call found with path '{self.output_path}'. "
-            f"Add: plt.savefig('{self.output_path}') or fig.savefig('{self.output_path}')",
+            reason=f"No savefig() call found with path {self.output_path!r}. "
+            f"Add: plt.savefig({self.output_path!r}) or fig.savefig({self.output_path!r})",
         )
 
 

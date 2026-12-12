@@ -5,7 +5,8 @@
 
 import pytest
 
-from mellea.core import Requirement, ValidationResult
+from mellea.core import ModelOutputThunk, Requirement, ValidationResult
+from mellea.stdlib.context import ChatContext
 from mellea.stdlib.requirements.python_tools import (
     ImportRestrictions,
     OutputSizeLimit,
@@ -304,6 +305,22 @@ class TestModelFriendlyFeedbackFormatter:
         result = ValidationResult(result=False, reason=reason)
         formatted = ModelFriendlyFeedbackFormatter.format_matplotlib_error(result)
         assert "your/output/path.png" in formatted or "savefig" in formatted
+
+    def test_matplotlib_plot_file_saved_error_backslash_path(self):
+        """The repair hint for a Windows path is a savefig() call that parses."""
+        import ast
+
+        from mellea.stdlib.requirements.plotting import PlotFileSaved
+
+        output_path = r"C:\Users\me\AppData\Local\Temp\plot.png"
+        req = PlotFileSaved(output_path=output_path)
+        ctx = ChatContext().add(ModelOutputThunk(value="```python\nprint(1)\n```"))
+        result = req.validation_fn(ctx)  # type: ignore[misc]
+        formatted = ModelFriendlyFeedbackFormatter.format_matplotlib_error(result)
+        call = formatted.split("Try: Add ")[1].split(" before")[0]
+        node = ast.parse(call, mode="eval").body
+        assert isinstance(node, ast.Call)
+        assert ast.literal_eval(node.args[0]) == output_path
 
     def test_code_extraction_error_formatting(self):
         """Test code extraction error formatting."""
